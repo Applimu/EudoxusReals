@@ -32,6 +32,7 @@ def max_between (f: Int → Nat) (l u: Int) (h: l ≤ u): Nat :=
   max (f u) (max_between f l (u - 1) (by omega))
 termination_by Int.natAbs (u - l)
 
+@[simp]
 theorem max_between_self (f: Int → Nat) (u: Int): max_between f u u (Int.le_refl u) = f u := by
   unfold max_between
   rw [dif_pos]
@@ -58,6 +59,25 @@ theorem le_max_between (f: Int → Nat) (l u i: Int) (hl: l ≤ i) (hu: i ≤ u)
       refine le_max_between f l (u - 1) ?_ ?_ ?_
       assumption
       omega
+termination_by Int.natAbs (u - l)
+
+theorem max_between_le (f: Int → Nat) (l u: Int) (hlu: l ≤ u) (m: Nat): (∀i, l ≤ i → i ≤ u → f i ≤ m) → max_between f l u hlu ≤ m := by
+  if h₂: l = u then
+    subst h₂
+    intro h
+    have : f l ≤ m := h l (Int.le_refl l) (Int.le_refl l)
+    rw [max_between_self]
+    exact this
+  else
+    unfold max_between
+    rw [dif_neg h₂]
+    intro h
+    have hu: f u ≤ m := h u (by omega) (by omega)
+    have h_rest := max_between_le f l (u - 1) (by omega) m ?_
+    exact Nat.max_le_of_le_of_le hu h_rest
+    intro i hli hiu
+    refine h i hli ?_
+    omega
 termination_by Int.natAbs (u - l)
 
 /--
@@ -201,3 +221,175 @@ theorem mul_linearly_bounded_imp_constant_bounded (f: Int → Int) (D E: Nat) (h
   rw [← Nat.mul_add] at this
   apply (Nat.mul_le_mul_left_iff ?_).mp this
   omega
+
+
+def UnboundedAbove (f: Int → Int): Prop := ∀b: Int, ∃x, b ≤ f x
+
+def BoundedAbove (f: Int → Int): Prop := ∃b: Int, ∀x, f x ≤ b
+
+def UnboundedBelow (f: Int → Int): Prop := ∀b: Int, ∃x, f x ≤ b
+
+def BoundedBelow (f: Int → Int): Prop := ∃b: Int, ∀x, b ≤ f x
+
+def Unbounded (f: Int → Int): Prop := ∀b: Nat, ∃x, b ≤ Int.natAbs (f x)
+
+theorem Unbounded_iff_not_Bounded {f: Int → Int}: Unbounded f ↔ ¬Bounded f := by
+  constructor
+  intro hu hb
+  unfold Unbounded at hu
+  unfold Bounded at hb
+  rcases hb with ⟨bound, hb⟩
+  replace hu := hu bound.succ
+  rcases hu with ⟨x, hx⟩
+  replace hb := hb x
+  omega
+  intro hnb
+  intro b
+  simp [Bounded] at hnb
+  replace hnb := hnb b
+  rcases hnb with ⟨x, hx⟩
+  exists x
+  exact Nat.le_of_succ_le hx
+
+theorem UnboundedBelow_iff_not_BoundedBelow {f: Int → Int}: UnboundedBelow f ↔ ¬BoundedBelow f := by
+  constructor
+  intro hu
+  simp [UnboundedBelow, BoundedBelow] at *
+  intro bound
+  replace hu := hu (bound - 1)
+  rcases hu with ⟨k, hk⟩
+  exists k
+  omega
+  intro hu
+  simp [UnboundedBelow, BoundedBelow] at *
+  intro bound
+  replace hu := hu (bound)
+  rcases hu with ⟨k, hk⟩
+  exists k
+  exact Int.le_of_lt hk
+
+theorem Bounded_iff_BoundedAbove_and_BoundedBelow {f: Int → Int}: Bounded f ↔ (BoundedAbove f ∧ BoundedBelow f) := by
+  constructor
+  rintro ⟨C, h⟩
+  constructor
+  exists C
+  intro x
+  replace h := h x
+  omega
+  exists -C
+  intro x
+  replace h := h x
+  omega
+  rintro ⟨⟨ub, hu⟩, ⟨lb, hl⟩⟩
+  exists max ub.natAbs lb.natAbs
+  intro x
+  replace hu := hu x
+  replace hl := hl x
+  omega
+
+theorem Unbounded_iff_UnboundedAbove_or_UnboundedBelow {f: Int → Int}: Unbounded f ↔ (UnboundedAbove f ∨ UnboundedBelow f) := by
+  constructor
+  intro hf
+  apply Classical.byContradiction
+  intro h
+  simp [UnboundedAbove, UnboundedBelow] at h
+  rcases h with ⟨⟨b₁, h₁⟩, ⟨b₂, h₂⟩⟩
+  have ⟨k, hk⟩ := hf (max b₁.natAbs b₂.natAbs)
+  replace h₁ := h₁ k
+  replace h₂ := h₂ k
+  omega
+
+  intro h
+  cases h
+  case inl h =>
+    intro b
+    exists (h b).choose
+    have := (h b).choose_spec
+    omega
+  case inr h =>
+    intro b
+    exists (h (-b)).choose
+    have := (h (-b)).choose_spec
+    omega
+
+theorem UnboundedAbove_iff_not_BoundedAbove {f: Int → Int}: UnboundedAbove f ↔ ¬BoundedAbove f := by
+  constructor
+  intro h₁
+  simp [BoundedAbove]
+  intro x
+  exists (h₁ (x + 1)).choose
+  have := (h₁ (x + 1)).choose_spec
+  omega
+  intro h b
+  simp [BoundedAbove] at h
+  replace h := h b
+  rcases h with ⟨x, hx⟩
+  exists x
+  exact Int.le_of_lt hx
+
+theorem UnboundedBelow_of_Unbounded_and_BoundedAbove {f: Int → Int} (hu: Unbounded f) (hb: BoundedAbove f): UnboundedBelow f := by
+  rw [UnboundedBelow_iff_not_BoundedBelow]
+  rw [Unbounded_iff_not_Bounded] at hu
+  intro h
+  apply hu; clear hu
+  exact Bounded_iff_BoundedAbove_and_BoundedBelow.mpr ⟨hb, h⟩
+
+
+
+theorem emod_bounded (m: Int) (hneq: m ≠ 0): Bounded (· % m) := by
+  exists m.natAbs
+  intro x
+  dsimp
+  have lt : x % m < m.natAbs := by
+    refine Int.emod_lt _ hneq
+  have gt: (0: Int) ≤ x % m := by
+    exact Int.emod_nonneg x hneq
+  omega
+
+
+
+
+
+theorem Bounded_imp_exists_preimage_unbounded (f: Int → Int) (hb: Bounded f): ∃y, ∀bound, ∃x, f x = y ∧ bound ≤ x.natAbs := by
+  -- We assume that the preimage of every {y} is bounded (by the value `(h y).choose`)
+  apply Classical.byContradiction
+  intro h; simp_all
+  rcases hb with ⟨bound, hb⟩
+  -- Therefore we can find an M which is the largest value attained in the preimage of [-bound, bound]
+  let M := max_between (fun y => (h y).choose) (-bound) bound (Int.neg_natCast_le_natCast bound bound)
+  -- Because f is bounded by bound, this means that every x: Int is bounded by M
+  have : ∀x: Int, x.natAbs ≤ M := by
+    intro x
+    replace hb := hb x
+    have h₁ := (h (f x)).choose_spec x rfl
+    have h₂ := le_max_between (fun y => (h y).choose) (-bound) bound (f x) (by omega) (by omega)
+
+    exact Nat.le_trans (Nat.le_of_lt h₁) h₂
+  -- which is obviously rediculous
+  replace this := this (M + 1)
+  omega
+
+/--
+  WARNING: THIS IS A DOODLE AND I SHOULD MOVE THIS OUT OF THIS PROJECT
+  This function cannot be computable because we have to know the bounds of the function f
+  and we have to be able to decide if a preimage is infinite
+-/
+noncomputable def smallest_with_infinite_preimage (f: Int → Int) (hb: Bounded f): Int :=
+  go (hb.choose) (hb.choose_spec) (-hb.choose) (by omega)
+  where go (bound: Nat) (hf: ∀x, (f x).natAbs ≤ bound) (i: Int) (hle: i ≤ bound): Int :=
+    open Classical in
+
+    if h: (∀x_bound: Nat, ∃x: Int, f x ≤ i ∧ x_bound ≤ x.natAbs)
+    then i
+    else
+
+      have : i ≠ bound := by
+        simp at h
+        rcases h with ⟨x_bound, h⟩
+        intro heq; subst heq
+        clear hle hb
+        replace hf := hf (x_bound + 1)
+        replace h := h (x_bound + 1) (by omega)
+        omega
+      go bound hf (i + 1) (by omega)
+    termination_by (bound - i).natAbs

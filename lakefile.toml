@@ -1,6 +1,5 @@
-name = "alt_reals"
+name = "eudoxus_reals"
 version = "0.1.0"
-#defaultTargets = ["alt_reals"]
 
 [[lean_lib]]
-name = "AltReals"
+name = "EudoxusReals"
