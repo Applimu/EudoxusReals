@@ -1,10 +1,11 @@
 
 import EudoxusReals.AlmostHomomorphisms
+import EudoxusReals.Order
 
 /-
   This file contains the actual implementation of the Eudoxus Reals
 
-  Axioms I need to prove:
+  Current Formalization Status:
   Field axioms:
     - [x] Zero
     - [x] One
@@ -22,31 +23,25 @@ import EudoxusReals.AlmostHomomorphisms
     - [x] (x + y) * z = x * z + y * z
   Order Axioms:
     - [ ] ≤
-    - [ ] <
-    - [ ] a ≤ a
-    - [ ] a ≤ b → b ≤ c → a ≤ c
-    - [ ] a ≤ b → b ≤ a → a = b
-    - [ ] ¬ (a ≥ b) ↔ a < b
-    - [ ] 0 < 1
-    - [ ] a ≤ b → c ≤ d → a + c ≤ b + d
-    - [ ] 0 ≤ a → 0 ≤ b → 0 ≤ a * b
+    - [X] <
+    - [X] ¬ a < a
+    - [X] a < b → b < c → a < c
+    - [X] a < b → b < a → False
+    - [X] a ≠ b → a < b ∨ b < a
+    - [X] 0 ≤ 1
+    - [X] 0 ≠ 1
+    - [X] a < b → c < d → a + c < b + d
+    - [X] 0 < a → 0 < b → 0 < a * b
     - [ ] Completeness
-      Could either do
-        - l.u.b property (supremums)
-        - every dedekind cut has a real numbers
-        - 
-
-
-
 -/
 
 
-/-- A `PreReal` is a function `f: Int → Int` which is an almost homomorphism.
-  Pre-Reals are internally defined as `Subtype AlmostHomo`-/
+/-- A `PreReal` is a function `f: Int → Int` which is an almost homomorphism.-/
 structure PreReal where
   eval : Int → Int
   almost_homo: AlmostHomo eval
 
+@[ext]
 def PreReal.eq {a b: PreReal}: a.eval = b.eval → a = b := by
   induction a
   induction b
@@ -130,6 +125,33 @@ def ofNat (n: Nat): Real := Real.mk ⟨fun x => n * x, by
 instance : OfNat Real n where
   ofNat := ofNat n
 
+theorem zero_def : 0 = Real.mk ⟨fun _ => 0, by
+  exists 0
+  intro _ _
+  simp
+⟩ := by
+  apply Real.sound
+  exists 0
+  simp [BoundedBy]
+
+theorem one_def : 1 = Real.mk ⟨fun x => x, by
+  exists 0
+  simp +arith [AlmostHomoBy]
+⟩ := by
+  apply Real.sound
+  exists 0
+  simp [BoundedBy]
+
+theorem zero_neq_one : (0 : Real) ≠ 1 := by
+  intro heq
+  replace heq := Real.exact heq
+  simp at heq
+  obtain ⟨N, hN⟩ := heq
+  simp at hN
+  replace hN := hN (N + 1)
+  dsimp at hN
+  omega
+
 @[simp]
 theorem add_def (f g: Int → Int) (hf: AlmostHomo f) (hg: AlmostHomo g): mk ⟨f, hf⟩ + mk ⟨g, hg⟩ = mk ⟨fun x => f x + g x, AlmostHomo_add_AlmostHomo f g hf hg⟩ := by
   apply Real.sound
@@ -170,9 +192,7 @@ theorem add_assoc (x y z: Real): (x + y) + z = x + (y + z) := by
   simp [Real.add_def]
   apply Real.sound
   apply AlmostEqual.of_eq
-  apply PreReal.eq
-  simp
-  funext x
+  ext x
   exact Int.add_assoc (fx x) (fy x) (fz x)
 
 def neg (r: Real): Real :=
@@ -198,8 +218,10 @@ def sub (x y: Real): Real := x + (-y)
 instance : Sub Real where
   sub := sub
 
+theorem sub_eq_add_neg (x y: Real): x - y = x + -y := rfl
+
 @[simp]
-theorem add_neg (r: Real): r + -r = 0 := by
+theorem add_right_neg (r: Real): r + -r = 0 := by
   induction r using ind
   case F f _ =>
   apply Real.sound
@@ -208,14 +230,46 @@ theorem add_neg (r: Real): r + -r = 0 := by
   simp
   exact Int.add_right_neg (f x)
 
-theorem sub_eq_add_neg (x y: Real): x - y = x + -y := rfl
+@[simp]
+theorem neg_zero: -(0: Real) = 0 := by
+  rw [← zero_add (-0), add_right_neg]
 
-def ofInt (n: Int): Real := Real.mk ⟨fun x => n * x, by
-  exists 0
-  intro x y
-  simp [Int.mul_add]
-  omega
-⟩
+@[simp]
+theorem sub_zero (x: Real): x - 0 = x := by
+  rw [sub_eq_add_neg, neg_zero, add_zero]
+
+@[simp]
+theorem zero_sub (x: Real): 0 - x = - x := by
+  rw [sub_eq_add_neg, zero_add]
+
+@[simp]
+theorem add_left_neg (r: Real): -r + r = 0 := by
+  rw [add_comm, add_right_neg]
+
+theorem add_right_inj (x y z: Real): x + z = y + z → x = y := by
+  intro heq
+  suffices x + 0 = y + 0 by
+    rw [add_zero, add_zero] at this
+    exact this
+  rw [← add_right_neg z, ← add_assoc, ← add_assoc, heq]
+
+
+@[simp]
+theorem neg_add (x y: Real) : -(x + y) = -x + -y := by
+  apply add_right_inj _ _ (x + y)
+  rw [add_left_neg, add_assoc, add_comm, add_comm x y, ← add_assoc, add_left_neg, zero_add, add_right_neg]
+
+@[simp]
+theorem neg_neg (x: Real): - - x = x := by
+  apply add_right_inj _ _ (-x)
+  simp
+
+@[simp]
+theorem neg_sub (x y: Real) : -(y - x) = x - y := by
+  simp [sub_eq_add_neg]
+  rw [add_comm]
+
+def ofInt (n: Int): Real := Real.mk ⟨fun x => n * x, AlmostHomo_int n⟩
 
 theorem ofInt_zero_eq_zero: ofInt 0 = 0 := by
   apply sound
@@ -223,8 +277,9 @@ theorem ofInt_zero_eq_zero: ofInt 0 = 0 := by
   intro x
   simp
 
+@[simp]
 theorem sub_self_eq_zero (x: Real): x - x = 0 := by
-  rw [sub_eq_add_neg, add_neg]
+  rw [sub_eq_add_neg, add_right_neg]
 
 theorem eq_iff_sub_eq_zero (x y: Real): x = y ↔ x - y = 0 := by
   constructor
@@ -235,8 +290,12 @@ theorem eq_iff_sub_eq_zero (x y: Real): x = y ↔ x - y = 0 := by
   rw [sub_eq_add_neg] at heq
   replace heq := congrArg (· + y) heq
   simp at heq
-  rw [add_assoc, add_comm (-y), add_neg, add_zero] at heq
+  rw [add_assoc, add_comm (-y), add_right_neg, add_zero] at heq
   exact heq
+
+@[simp]
+theorem sub_eq_zero_iff (x y: Real): x - y = 0 ↔ x = y := by
+  exact Iff.symm (eq_iff_sub_eq_zero x y)
 
 
 def mul (x y: Real): Real := liftOn₂ x y (fun a b =>
@@ -309,17 +368,179 @@ theorem mul_comm (x y: Real): x * y = y * x := by
   induction y using ind
   case F.F a ha b hb =>
   apply sound
-  apply AlmostHomo_comp_left_AlmostEqual_comp_right a b ha hb
+  apply AlmostHomo_commutator_bounded a b ha hb
 
 
 theorem mul_add (x y z: Real): x * (y + z) = x * y + x * z := by
   rw [mul_comm x, add_mul, mul_comm x, mul_comm x]
 
-/-
-def inv (x: Real): Real := liftOn x (fun f => _
 
-) _
--/
+@[simp]
+theorem zero_mul (x: Real): 0 * x = 0 := by
+  calc
+    0 * x = 0 * x + 0 := by rw [add_zero]
+    _ = 0 * x + (0 * x + -(0 * x)) := by rw [add_right_neg]
+    _ = (0 * x + 0 * x) + -(0 * x) := by rw [add_assoc]
+    _ = (0 + 0) * x + -(0 * x) := by rw [← add_mul]
+    _ = 0 * x + -(0 * x) := by rw [add_zero]
+    _ = 0 := by exact add_right_neg (0 * x)
 
+@[simp]
+theorem mul_zero (x: Real): x * 0 = 0 := by
+  rw [mul_comm, zero_mul]
+
+
+theorem neg_mul (x y: Real): (-x) * y = - (x * y) := by
+  apply add_right_inj _ _ (x * y)
+  rw [← add_mul, add_left_neg, add_left_neg, zero_mul]
+
+theorem mul_neg (x y: Real): x * (-y) = -(x * y) := by
+  rw [mul_comm, neg_mul, mul_comm]
+
+
+def isPositive (x: Real): Prop := Real.liftOn x (fun f => Positive f.eval) (by
+  intro x y heq
+  simp
+  constructor <;> intro hP
+  · exact Positive_of_AlmostEqual_Positive x.eval y.eval hP heq
+  · exact Positive_of_AlmostEqual_Positive y.eval x.eval hP heq.symm
+)
+
+@[simp]
+theorem isPositive_mk (f: PreReal): isPositive (mk f) ↔ Positive f.eval := by
+  simp [isPositive, Real.mk, Real.liftOn, Quotient.mk]
+
+theorem not_isPositive_zero : ¬isPositive 0 := by
+  intro hP
+  simp [isPositive] at hP
+  unfold OfNat.ofNat instOfNat Real.ofNat at hP
+  simp [mk, liftOn, Quotient.liftOn, Quotient.mk, Quot.liftOn] at hP
+  specialize hP 1
+  obtain ⟨N, hN⟩ := hP
+  specialize hN N (Int.le_refl N)
+  simp at hN
+
+theorem isPositive_one : isPositive 1 := by
+  unfold OfNat.ofNat instOfNat Real.ofNat
+  simp [isPositive, mk, Quotient.mk, liftOn, Quotient.liftOn, Quot.liftOn]
+  intro bound
+  exists bound
+  simp
+
+theorem not_isPositive_neg_one : ¬isPositive (-1) := by
+  unfold OfNat.ofNat instOfNat Real.ofNat Real.instNeg
+  simp [isPositive, mk, Quotient.mk, liftOn, Quotient.liftOn, Quot.liftOn, neg]
+  change ¬ Positive (fun x => -x)
+  intro hP
+  specialize hP 0
+  obtain ⟨N, hN⟩ := hP
+  simp at hN
+  specialize hN (max N 1) (by omega)
+  omega
+
+
+theorem isPositive_add_isPositive (x y: Real): isPositive x → isPositive y → isPositive (x + y) := by
+  induction x using Real.ind
+  induction y using Real.ind
+  next f hf g hg =>
+  -- simp [isPositive, Real.mk, liftOn, Quotient.liftOn, Quotient.mk, Quot.liftOn]
+  intro f_pos g_pos
+  change Positive _ at f_pos g_pos ⊢
+  dsimp at *
+  intro bound
+  specialize f_pos (max bound 0)
+  specialize g_pos (max bound 0)
+  obtain ⟨N₁, hN₁⟩ := f_pos
+  obtain ⟨N₂, hN₂⟩ := g_pos
+  exists max N₁ N₂
+  intro x hx
+  specialize hN₁ x (by omega)
+  specialize hN₂ x (by omega)
+  dsimp
+  omega
+
+theorem isPositive_mul_isPositive (x y: Real): isPositive x → isPositive y → isPositive (x * y) := by
+  induction x using Real.ind
+  induction y using Real.ind
+  next f hf g hg =>
+  intro f_pos g_pos
+  change Positive _ at f_pos g_pos ⊢
+  dsimp at *
+  change Positive (f ∘ g)
+  exact Positive_comp_Positive f g f_pos g_pos
+
+theorem not_isPositive_and_isPositive_neg (x: Real): isPositive x → isPositive (-x) → False := by
+  intro hx hmx
+  apply not_isPositive_zero
+  rw [← add_right_neg x]
+  exact isPositive_add_isPositive x (-x) hx hmx
+
+theorem ne_zero_imp_isPositive_or_isPositive_neg (x: Real): x ≠ 0 → isPositive x ∨ isPositive (-x) := by
+  induction x using Real.ind
+  case F f hf =>
+  intro hneq
+  unfold OfNat.ofNat instOfNat Real.ofNat at hneq
+  replace hneq := hneq ∘ Real.sound
+  change ¬AlmostEqual f (fun x => 0 * x) at hneq
+  change Positive _ ∨ Positive _
+  simp [AlmostEqual] at *
+  exact not_bounded_imp_Positive_or_neg_Positive f hf hneq
+
+
+def lt (x y: Real): Prop := isPositive (y - x)
+
+instance : LT Real where
+  lt := lt
+
+@[simp]
+theorem zero_lt_one: (0: Real) < 1 := by
+  unfold LT.lt instLT lt
+  simp
+  exact isPositive_one
+
+@[simp]
+theorem lt_irrefl (x: Real): ¬x < x := by
+  unfold LT.lt instLT lt
+  simp
+  exact not_isPositive_zero
+
+theorem lt_trans (x y z: Real): x < y → y < z → x < z := by
+  intro h₁ h₂
+  change (y - x).isPositive at h₁
+  change (z - y).isPositive at h₂
+  change (z - x).isPositive
+  have h := isPositive_add_isPositive _ _ h₁ h₂
+  rw [add_comm, sub_eq_add_neg, sub_eq_add_neg, add_assoc, ← add_assoc (-y), add_left_neg, zero_add, ← sub_eq_add_neg] at h
+  exact h
+
+theorem lt_imp_add_lt_add_right (x y z: Real): x < y → x + z < y + z := by
+  intro (h: (y - x).isPositive)
+  change (y + z - (x + z)).isPositive
+  rw [sub_eq_add_neg, neg_add, add_comm (-x) (-z), add_assoc, ← add_assoc (z), add_right_neg, zero_add, ← sub_eq_add_neg]
+  exact h
+
+@[simp ←]
+theorem zero_lt_iff_isPositive (x: Real) : 0 < x ↔ isPositive x := by
+  change (x - 0).isPositive ↔ x.isPositive
+  rw [sub_zero]
+
+theorem pos_of_pos_mul_pos (x y: Real): 0 < x → 0 < y → 0 < x * y := by
+  simp only [zero_lt_iff_isPositive]
+  exact isPositive_mul_isPositive x y
+
+theorem lt_antisymm (x y: Real): x < y → y < x → False := by
+  change (y - x).isPositive → (x - y).isPositive → False
+  rw [← neg_sub x]
+  exact not_isPositive_and_isPositive_neg (y - x)
+
+theorem lt_or_gt_of_ne (x y: Real): x ≠ y → x < y ∨ y < x := by
+  intro hne
+  change (y - x).isPositive ∨ (x - y).isPositive
+  rw [← neg_sub x y]
+  refine ne_zero_imp_isPositive_or_isPositive_neg (y - x) ?_
+  intro heq
+  rw [sub_eq_zero_iff] at heq
+  subst heq
+  exact hne rfl
 
 end Real
